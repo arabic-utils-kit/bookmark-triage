@@ -7,6 +7,7 @@ cleaned file you can re-import. Fully offline: it never checks links
 over the network.
 """
 import argparse
+import html
 import html.parser
 import sys
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -87,7 +88,10 @@ def normalize_url(url):
     if parts.scheme not in ("http", "https"):
         return url
     host = (parts.hostname or "").lower()
-    port = parts.port
+    try:
+        port = parts.port
+    except ValueError:
+        return url  # unparseable port; leave the URL as-is
     netloc = host
     if port and not ((parts.scheme == "http" and port == 80)
                      or (parts.scheme == "https" and port == 443)):
@@ -143,10 +147,12 @@ def render_clean_html(bookmarks, title="Bookmarks"):
             if open_folder is not None:
                 lines.append("</DL><p>")
             if bm.folder:
-                lines.append("    <DT><H3>%s</H3>" % bm.folder)
+                lines.append("    <DT><H3>%s</H3>" % html.escape(bm.folder))
                 lines.append("    <DL><p>")
             open_folder = bm.folder
-        lines.append('        <DT><A HREF="%s">%s</A>' % (stripped_url(bm.url), bm.title))
+        lines.append('        <DT><A HREF="%s">%s</A>'
+                     % (html.escape(stripped_url(bm.url), quote=True),
+                        html.escape(bm.title)))
     if open_folder is not None:
         lines.append("</DL><p>")
     lines.append("</DL><p>")
@@ -170,7 +176,7 @@ def main(argv=None):
     print("unique:    %d" % len(unique))
     print("duplicates: %d" % len(duplicates))
     for dup, original in duplicates:
-        print("\nDUPLICATE: %s" % dup.title or "(untitled)")
+        print("\nDUPLICATE: %s" % (dup.title or "(untitled)"))
         print("  kept:   [%s] %s" % (original.folder or "-", original.url))
         print("  dropped:[%s] %s" % (dup.folder or "-", dup.url))
 
