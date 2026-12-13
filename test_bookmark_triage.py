@@ -110,5 +110,40 @@ class TestCli(unittest.TestCase):
             self.assertEqual(len(m.parse_bookmarks(cleaned)), 2)
 
 
+
+
+class TestRobustness(unittest.TestCase):
+    def test_normalize_url_with_bad_port_returns_input(self):
+        bad = "http://example.com:abc/page"
+        self.assertEqual(m.normalize_url(bad), bad)
+
+    def test_render_escapes_html_and_roundtrips(self):
+        bms = [m.Bookmark("http://ex.com/?a=1&b=2", 'Tom & "Jerry" <3', "Fun & Games")]
+        out = m.render_clean_html(bms)
+        self.assertIn("Tom &amp; &quot;Jerry&quot; &lt;3", out)
+        self.assertIn("Fun &amp; Games", out)
+        self.assertIn("a=1&amp;b=2", out)
+        back = m.parse_bookmarks(out)
+        self.assertEqual(len(back), 1)
+        self.assertEqual(back[0].title, 'Tom & "Jerry" <3')
+        self.assertEqual(back[0].folder, "Fun & Games")
+        self.assertEqual(back[0].url, "http://ex.com/?a=1&b=2")
+
+    def test_duplicate_report_marks_untitled(self):
+        text = ("<DL><p>"
+                '<DT><A HREF="https://x.test/">t</A>'
+                '<DT><A HREF="https://x.test/"></A>'
+                "</DL><p>")
+        with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False) as fh:
+            fh.write(text)
+            path = fh.name
+        try:
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                m.main([path])
+            self.assertIn("DUPLICATE: (untitled)", buf.getvalue())
+        finally:
+            os.unlink(path)
+
 if __name__ == "__main__":
     unittest.main()
